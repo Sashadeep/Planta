@@ -105,7 +105,7 @@ h2{font-size:22px;margin:0 0 12px;letter-spacing:-.01em}
 .gr{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center;margin-bottom:6px}
 .gr span{color:var(--mut);font-size:14px;text-align:center}
 #gPrev{width:100%;height:180px;background:var(--pane);border-radius:10px;display:block;margin:6px 0 10px}
-#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--wall);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:min(92vw,520px);text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--wall);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:300;max-width:min(92vw,520px);text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* 3D */
@@ -117,6 +117,8 @@ h2{font-size:22px;margin:0 0 12px;letter-spacing:-.01em}
 .v3bar input[type=range]{flex:1;accent-color:var(--acc)}
 
 /* AR overlay */
+#ar #toast{bottom:auto;top:38%}
+#arAdd:active,#camAdd:active{transform:scale(.92);background:#dbe6fb}
 #ar,#cam{position:fixed;inset:0;z-index:100;color:#fff;font-size:15px;pointer-events:none}
 #cam{background:#000}
 #camV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -200,7 +202,7 @@ h2{font-size:22px;margin:0 0 12px;letter-spacing:-.01em}
 </div>
 
 <div id="ar" hidden>
-  <div class="arTop"><div id="arMsg"></div><div class="arStat"><span id="arTrack"></span><span id="arDepth"></span><span id="arProg"></span></div></div>
+  <div class="arTop"><div id="arMsg"></div><div class="arStat"><span id="arTrack"></span><span id="arHit"></span><span id="arDepth"></span><span id="arProg"></span></div></div>
   <svg id="arMap" viewBox="0 0 100 100"></svg>
   <div id="arLbl"></div>
   <div id="arX" hidden></div>
@@ -734,7 +736,7 @@ async function startScan(target){if(!arOK)return hasCam()?startCam(target):noAR(
   const ret=new T.Mesh(new T.RingGeometry(.05,.07,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xffffff}));ret.matrixAutoUpdate=false;ret.visible=false;scene.add(ret);
   const grp=new T.Group();scene.add(grp);
   AR={session,renderer,scene,mode:'corner',corners:[],ops:[],pend:null,floorY:null,closed:false,gap:0,heights:[],depth:false,track:'—',hit:null,cam:null,fwd:null,target,finish:false,frame:0,liveH:null};
-  root.addEventListener('beforexrselect',e=>e.preventDefault());
+  root.addEventListener('beforexrselect',e=>e.preventDefault());root.appendChild($('#toast'));
   await renderer.xr.setSession(session);
   AR.depth=!!(session.enabledFeatures&&session.enabledFeatures.includes('depth-sensing'));
   const vs=await session.requestReferenceSpace('viewer');let hs=null;try{hs=await session.requestHitTestSource({space:vs})}catch(e){}
@@ -744,7 +746,7 @@ async function startScan(target){if(!arOK)return hasCam()?startCam(target):noAR(
   AR.rebuild=()=>{while(grp.children.length){const c=grp.children.pop();c.geometry.dispose()}const C=AR.corners;C.forEach(c=>dot(c,pmat));for(let i=1;i<C.length;i++)seg(C[i-1],C[i],pmat);if(AR.closed)seg(C[C.length-1],C[0],pmat);
     for(const o of AR.ops){dot(o.a,omat,.02);dot(o.b,omat,.02);seg(o.a,o.b,omat,.02)}if(AR.pend)dot(AR.pend,omat,.02);
     if(AR.heights.length){const h=med(AR.heights.map(x=>x.h)),c=AR.heights[AR.heights.length-1].c;seg(c,{x:c.x,y:c.y+h,z:c.z},hmat,.015)}arUI()};
-  session.addEventListener('end',()=>{renderer.setAnimationLoop(null);root.hidden=true;$('#arLbl').innerHTML='';const S=AR;AR=null;try{renderer.dispose()}catch(e){}if(S.finish)scanToProject(S)});
+  session.addEventListener('end',()=>{renderer.setAnimationLoop(null);root.hidden=true;document.body.appendChild($('#toast'));$('#arLbl').innerHTML='';const S=AR;AR=null;try{renderer.dispose()}catch(e){}if(S.finish)scanToProject(S)});
   renderer.setAnimationLoop((t,frame)=>{if(!frame||!AR)return;const ref=renderer.xr.getReferenceSpace(),pose=frame.getViewerPose(ref);
     if(!pose){AR.track='lost';renderer.render(scene,camera);return}AR.track=pose.emulatedPosition?'limited':'ok';
     const tp=pose.transform.position,q=pose.transform.orientation;AR.cam={x:tp.x,y:tp.y,z:tp.z};const fw=new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion(q.x,q.y,q.z,q.w));AR.fwd={x:fw.x,y:fw.y,z:fw.z};
@@ -770,7 +772,8 @@ const fmtM=m=>'~'+(m).toFixed(2).replace('.',',')+' m';
 function arUI(){if(!AR)return;const M={corner:AR.floorY==null?'Mova o telemóvel devagar, apontando para o chão, até aparecer o círculo. Depois coloque-o num canto, junto ao chão, e toque em +.':AR.closed?'Sala fechada. Marque portas, janelas e o pé-direito, ou termine.':'Coloque o círculo no canto seguinte, junto ao chão, e toque em +. Siga sempre no mesmo sentido.',
   door:AR.pend?'Agora o outro lado da porta, junto ao chão.':'Toque + num lado da porta, junto ao chão.',window:AR.pend?'Agora o outro lado da janela (projetado no chão).':'Toque + no chão, por baixo de um lado da janela.',
   height:AR.corners.length?'Aponte a mira para a junção parede/teto por cima de um canto marcado e toque +.':'Marque primeiro pelo menos um canto.'};
-  $('#arMsg').textContent=M[AR.mode];$('#arX').hidden=AR.mode!=='height';
+  $('#arMsg').textContent=(AR.mode!=='height'&&!AR.hit)?'À procura do chão… aponte o telemóvel para o chão e mova-o devagar.':M[AR.mode];$('#arX').hidden=false;
+  $('#arHit').textContent=AR.hit?(AR.hit.n.y>.8?'Chão detetado ✓':'Superfície vertical'):'Sem superfície';$('#arHit').className=AR.hit&&AR.hit.n.y>.8?'g':'w';
   const tr={ok:['Rastreamento bom','g'],limited:['Rastreamento limitado','w'],lost:['Rastreamento perdido','w'],'—':['A iniciar…','']}[AR.track]||['',''];
   $('#arTrack').textContent=tr[0];$('#arTrack').className=tr[1];$('#arDepth').textContent=AR.depth?'Sensor de profundidade ✓':'Sem profundidade — calibrar depois';$('#arDepth').className=AR.depth?'g':'w';
   const nW=Math.max(0,AR.corners.length-1)+(AR.closed?1:0);$('#arProg').textContent=`${nW} parede${nW===1?'':'s'} · ${AR.closed?'fechada':'aberta'} · ${AR.ops.length} vão${AR.ops.length===1?'':'s'} · pd ${AR.heights.length?fmtM(med(AR.heights.map(x=>x.h))):'—'}`;
@@ -785,6 +788,8 @@ function arUI(){if(!AR)return;const M={corner:AR.floorY==null?'Mova o telemóvel
   $('#arMap').innerHTML=h}
 $('#arModes').onclick=e=>{const b=e.target.closest('[data-am]');if(!b||!AR)return;AR.mode=b.dataset.am;AR.pend=null;AR.rebuild()};
 $('#arAdd').onclick=()=>{if(!AR)return;const m=AR.mode;
+  if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}
+  if(m==='height'&&!AR.corners.length){AR.mode='corner';AR.rebuild();return toast('Marque primeiro os cantos da sala (modo Cantos).')}
   if(m==='height'){const c=AR.liveH;if(!c)return toast('Aponte a mira à junção com o teto, por cima de um canto marcado.');AR.heights.push({h:c.h,c:c.c,conf:c.conf});toast('Pé-direito registado: '+fmtM(c.h));AR.rebuild();return}
   if(!AR.hit)return toast('Sem superfície detetada. Mova o telemóvel devagar, apontando para o chão.');
   if(AR.hit.n.y<.8)return toast('Aponte para o chão (o círculo fica branco quando está numa superfície horizontal).');
